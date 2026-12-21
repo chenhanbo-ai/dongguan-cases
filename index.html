@@ -67,6 +67,8 @@ h1{font-size:19px;font-weight:600;letter-spacing:.2px}
   padding:6px;font-family:inherit;
 }
 .mspanel[hidden]{display:none}
+#f-bank-panel{left:0;right:auto}
+#f-stage-panel{left:auto;right:0}
 .mspanel .msrow{
   display:flex;align-items:center;gap:7px;padding:6px 8px;border-radius:5px;
   font-size:12.5px;color:var(--txt);cursor:pointer;
@@ -479,7 +481,7 @@ const COLS = [
 
 const PAGE = 20;
 let PRINTING = false;   // 导出 PDF 时临时铺开全部数据
-const S = {q:"", bank:[], stage:[], sk:"bank", sd:1, page:1};  // bank/stage 为多选数组，空数组=全部
+const S = {q:"", bank:[], stage:[], bankNone:false, stageNone:false, sk:"bank", sd:1, page:1};  // bank/stage 为多选数组，空数组=全部；xxxNone=true 表示全不选
 
 function uniq(key){
   return [...new Set(ROWS.map(r=>r[key]))].sort((a,b)=>a.localeCompare(b,"zh"));
@@ -647,8 +649,9 @@ function updateMultiBtn(key){
   const sel = S[key];
   const lbl = btn.querySelector(".lbl");
   const allLabel = key==="bank" ? "全部支行" : "全部阶段";
-  if(lbl) lbl.textContent = sel.length===0 ? allLabel : (sel.length<=2 ? sel.join("、") : "已选 "+sel.length+" 项");
-  btn.classList.toggle("active", sel.length>0);
+  const noneLabel = key==="bank" ? "不选支行" : "不选阶段";
+  if(lbl) lbl.textContent = S[key+"None"] ? noneLabel : (sel.length===0 ? allLabel : (sel.length<=2 ? sel.join("、") : "已选 "+sel.length+" 项"));
+  btn.classList.toggle("active", S[key+"None"] || sel.length>0);
 }
 
 // 渲染多选筛选面板（保留已勾选集合与面板开合状态）
@@ -660,7 +663,7 @@ function renderMulti(key){
   const cnt = countBy(key);
   const values = uniq(key).filter(v=> v!=="");
   const sel = S[key];
-  const allOn = sel.length===0 || sel.length===values.length;
+  const allOn = !S[key+"None"] && (sel.length===0 || sel.length===values.length);
   panel.innerHTML =
     `<div class="msrow msall${allOn?" on":""}"><span class="msdot"></span><span>全部${key==="bank"?"支行":"阶段"}（共${ROWS.length}宗）</span></div>` +
     (values.length ? `<div class="mslist">` + values.map(v=>{
@@ -671,21 +674,29 @@ function renderMulti(key){
   updateMultiBtn(key);
 
   panel.querySelector(".msall").onclick = ()=>{
-    // 点“全部”：所有选项打勾，本行高亮，恢复“全部”筛选
-    S[key] = []; S.page=1; renderMulti(key); render();
+    // “全部”行切换：全选 -> 全不选；部分选/全不选 -> 全选
+    if(!S[key+"None"] && (S[key].length===0 || S[key].length===values.length)){
+      S[key+"None"]=true; S[key]=[];   // 全部取消
+    } else {
+      S[key+"None"]=false; S[key]=[];  // 全部选中
+    }
+    S.page=1; renderMulti(key); render();
   };
   panel.querySelectorAll(".mslist input").forEach(cb=>{
     cb.onchange = ()=>{
       const all = [...panel.querySelectorAll(".mslist input")];
       const vals = all.filter(x=>x.checked).map(x=>x.value);
       const isAll = vals.length === all.length && all.length>0;
-      S[key] = isAll ? [] : vals; S.page = 1;
+      const isEmpty = vals.length === 0;
+      S[key] = (isAll || isEmpty) ? [] : vals;
+      S[key+"None"] = isEmpty;
+      S.page = 1;
       const rows = [...panel.querySelectorAll(".msrow[data-v]")];
       rows.forEach(row=>{
         const cb2 = row.querySelector("input");
         if(cb2) row.classList.toggle("checked", cb2.checked);
       });
-      panel.querySelector(".msall").classList.toggle("on", isAll || S[key].length===0);
+      panel.querySelector(".msall").classList.toggle("on", !isEmpty && (isAll || S[key].length===0));
       updateMultiBtn(key);
       render();
     };
@@ -700,7 +711,9 @@ function refreshBankOptions(){ renderMulti("bank"); }
 function getFiltered(){
   const q = S.q.trim().toLowerCase();
   return ROWS.filter(r=>{
+    if(S.bankNone) return false;
     if(S.bank.length && S.bank.indexOf(r.bank)<0) return false;
+    if(S.stageNone) return false;
     if(S.stage.length && S.stage.indexOf(r.stage)<0) return false;
     if(q){
       const hay = [r.owner,r.addr,r.raw,r.bank,r.town].join(" ").toLowerCase();
@@ -1272,7 +1285,7 @@ function addRow(){
   saveEdits(); applyEdits();
   refreshBankOptions(); initSelect("f-stage","stage");
   // 跳到新增行：按 id 降序，新增行排最前，并清空筛选
-  S.q=""; S.bank=[]; S.stage=[]; S.sk="id"; S.sd=-1; S.page=1;
+  S.q=""; S.bank=[]; S.stage=[]; S.bankNone=false; S.stageNone=false; S.sk="id"; S.sd=-1; S.page=1;
   document.getElementById("q").value="";
   renderMulti("bank"); renderMulti("stage");
   render();
@@ -1470,7 +1483,7 @@ initSelect("f-stage","stage");
 });
 document.addEventListener("click", ()=>{ document.querySelectorAll(".mspanel").forEach(p=>p.hidden = true); });
 document.getElementById("reset").onclick = ()=>{
-  S.q=""; S.bank=[]; S.stage=[]; S.sk="bank"; S.sd=1; S.page=1;
+  S.q=""; S.bank=[]; S.stage=[]; S.bankNone=false; S.stageNone=false; S.sk="bank"; S.sd=1; S.page=1;
   document.getElementById("q").value="";
   renderMulti("bank"); renderMulti("stage");
   render();
