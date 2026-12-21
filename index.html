@@ -76,9 +76,9 @@ h1{font-size:19px;font-weight:600;letter-spacing:.2px}
 .mspanel .msrow span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mspanel .msrow b{font-size:11px;color:var(--txt3);font-weight:600;background:var(--panel2);border-radius:4px;padding:0 5px}
 .mspanel .msall{border-bottom:1px solid var(--line);border-radius:5px 5px 0 0;margin-bottom:4px;font-weight:600}
-.mspanel .msall .msdot{width:13px;height:13px;border:1px solid var(--line);border-radius:3px;background:#fff;flex:0 0 auto}
+.mspanel .msall .msdot{width:15px;height:15px;border:1px solid var(--line);border-radius:3px;background:#fff;flex:0 0 auto;position:relative}
 .mspanel .msall.on .msdot{background:#1f6feb;border-color:#1f6feb;box-shadow:inset 0 0 0 2px #fff}
-.mspanel .msall.on{color:#1f6feb}
+.mspanel .msall.on .msdot:after{content:"✓";position:absolute;left:1px;top:-2px;color:#fff;font-size:12px;font-weight:700;line-height:1}
 .mspanel .msfoot{display:flex;justify-content:flex-end;border-top:1px solid var(--line);padding-top:6px;margin-top:4px;position:sticky;bottom:-6px;background:#fff;z-index:2}
 .mspanel .msdone{border:0;background:#1f6feb;color:#fff;border-radius:5px;padding:5px 12px;font-size:12px;cursor:pointer;font-family:inherit}
 @media print{ .mspanel{display:none!important} }
@@ -273,9 +273,9 @@ td.chg::before{content:"";width:4px;height:4px;border-radius:50%;background:#d99
   .bar .msbtn{min-width:0;width:100%;justify-content:space-between}
   .bar .msbtn .lbl{max-width:120px}
   .bar .btn{flex:1 1 auto;padding:8px 9px;font-size:12px}
-  .mspanel{width:min(268px,calc(100vw - 40px));max-height:60vh}
-  .pager{justify-content:center;text-align:center;gap:8px}
-  .pg-btns{flex-wrap:wrap;justify-content:center}
+  .mspanel{width:min(252px,calc(100vw - 32px));max-height:60vh}
+  #f-bank-panel{left:0;right:auto}
+  #f-stage-panel{left:auto;right:0}
   .pg-info{width:100%}
   .icard{padding:18px 16px}
   .icard .istat{gap:7px}
@@ -660,31 +660,32 @@ function renderMulti(key){
   const cnt = countBy(key);
   const values = uniq(key).filter(v=> v!=="");
   const sel = S[key];
+  const allOn = sel.length===0 || sel.length===values.length;
   panel.innerHTML =
-    `<div class="msrow msall${sel.length===0?" on":""}"><span class="msdot"></span><span>全部${key==="bank"?"支行":"阶段"}（共${ROWS.length}宗）</span></div>` +
+    `<div class="msrow msall${allOn?" on":""}"><span class="msdot"></span><span>全部${key==="bank"?"支行":"阶段"}（共${ROWS.length}宗）</span></div>` +
     (values.length ? `<div class="mslist">` + values.map(v=>{
-      const on = sel.indexOf(v)>=0;
-      return `<label class="msrow${sel.indexOf(v)>=0?" checked":""}" data-v="${esc(v)}"><input type="checkbox" value="${esc(v)}"${sel.indexOf(v)>=0?" checked":""}><span>${esc(v)}</span><b>${cnt[v]||0}</b></label>`;
+      const on = allOn || sel.indexOf(v)>=0;
+      return `<label class="msrow${on?" checked":""}" data-v="${esc(v)}"><input type="checkbox" value="${esc(v)}"${on?" checked":""}><span>${esc(v)}</span><b>${cnt[v]||0}</b></label>`;
     }).join("") + `</div>` : `<div class="msrow" style="color:var(--txt3)">暂无选项</div>`) +
     `<div class="msfoot"><button type="button" class="msdone">完成</button></div>`;
-  panel.hidden = wasHidden;
   updateMultiBtn(key);
 
   panel.querySelector(".msall").onclick = ()=>{
-    // 全部：全未选 -> 全选；否则（全选或部分选）-> 清空回“全部”
-    S[key] = sel.length===0 ? values.slice() : []; S.page=1; renderMulti(key); render();
+    // 点“全部”：所有选项打勾，本行高亮，恢复“全部”筛选
+    S[key] = []; S.page=1; renderMulti(key); render();
   };
   panel.querySelectorAll(".mslist input").forEach(cb=>{
     cb.onchange = ()=>{
       const all = [...panel.querySelectorAll(".mslist input")];
       const vals = all.filter(x=>x.checked).map(x=>x.value);
-      S[key] = (vals.length === all.length && all.length) ? [] : vals; S.page = 1;
+      const isAll = vals.length === all.length && all.length>0;
+      S[key] = isAll ? [] : vals; S.page = 1;
       const rows = [...panel.querySelectorAll(".msrow[data-v]")];
       rows.forEach(row=>{
         const cb2 = row.querySelector("input");
         if(cb2) row.classList.toggle("checked", cb2.checked);
       });
-      panel.querySelector(".msall").classList.toggle("on", S[key].length===0);
+      panel.querySelector(".msall").classList.toggle("on", isAll || S[key].length===0);
       updateMultiBtn(key);
       render();
     };
