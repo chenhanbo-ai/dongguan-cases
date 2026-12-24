@@ -472,7 +472,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
 <div class="imask" id="summask" hidden>
   <div class="icard">
     <h3 class="sumtitle">阶段汇总（文字版）</h3>
-    <p class="isub">按借款人去重统计当前各阶段人数，可直接复制发送。</p>
+    <p class="isub">按借款人去重统计各阶段人数，并列出支行与借款人明细，可直接复制发送。</p>
     <textarea class="sumtxt" id="sumtxt" readonly></textarea>
     <div class="iact" style="margin-top:14px">
       <button class="btn" id="sum-close">关闭</button>
@@ -688,13 +688,37 @@ function buildStageSummary(){
   lines.push("共 " + stat.total + " 位借款人 / " + list.length + " 宗");
   if(stat.total > 0){
     lines.push("———");
+    lines.push("【阶段分布】");
     const order = uniq("stage").map(v=> v==="" ? "未指定" : v);
     const keys = order.concat(Object.keys(map).filter(k=>order.indexOf(k)<0));
     let shown = 0;
     keys.forEach(k=>{ const n = map[k]||0; if(n>0){ lines.push(k + "：" + n + " 人"); shown += n; } });
     if(keys.indexOf("未指定")<0 && map["未指定"]){ lines.push("未指定：" + map["未指定"] + " 人"); shown += map["未指定"]; }
-    lines.push("———");
     lines.push("合计：" + shown + " 人");
+    lines.push("———");
+    lines.push("【支行 vs 借款人明细】");
+    const seen = {}, byBank = {};
+    list.forEach(r=>{
+      const o = (r.owner==null||r.owner==="")?"未指定":r.owner;
+      if(seen[o]) return;
+      seen[o] = true;
+      const bk = (r.bank==null||r.bank==="")?"未指定":r.bank;
+      const st = (r.stage==null||r.stage==="")?"未指定":r.stage;
+      if(!byBank[bk]) byBank[bk] = [];
+      byBank[bk].push(o + "（" + st + "）");
+    });
+    const bOrder = uniq("bank").map(v=> v==="" ? "未指定" : v);
+    const bKeys = bOrder.concat(Object.keys(byBank).filter(k=>bOrder.indexOf(k)<0));
+    let bShown = 0, bCnt = 0;
+    bKeys.forEach(bk=>{
+      const arr = byBank[bk];
+      if(!arr || !arr.length) return;
+      bCnt++; bShown += arr.length;
+      lines.push(bk + "（" + arr.length + " 人）");
+      arr.forEach(x=> lines.push("  " + x));
+    });
+    lines.push("———");
+    lines.push("合计：" + bShown + " 位借款人 / " + bCnt + " 个支行");
   } else {
     lines.push("当前筛选下暂无案件");
   }
