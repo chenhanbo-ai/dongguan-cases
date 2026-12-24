@@ -259,6 +259,9 @@ td.chg::before{content:"";width:4px;height:4px;border-radius:50%;background:#d99
 .icard .ilist .tag.u{background:#e6f6f9;color:var(--cyan)}
 .icard .iact{display:flex;justify-content:flex-end;gap:10px}
 .icard .iact .btn{min-width:88px}
+.icard .sumtitle{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:17px;color:var(--txt)}
+.icard .sumtxt{width:100%;min-height:220px;max-height:55vh;resize:vertical;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:11px 12px;color:var(--txt);font-size:13px;line-height:1.7;font-family:inherit;outline:none;box-sizing:border-box;white-space:pre-wrap;word-break:break-word}
+.icard .sumtxt:focus{border-color:var(--ring)}
 
 /* ============ 手机 / 窄屏适配 ============
    表格若保持 6 列横排，列宽合计远超屏宽会被 .wrap 裁掉。
@@ -406,6 +409,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
   <button class="btn edit-only" id="imp-xlsx">导入Excel</button>
   <button class="btn" id="exp-xlsx">导出Excel</button>
   <button class="btn" id="pdf">导出PDF</button>
+  <button class="btn" id="sum-stage">阶段汇总</button>
   <button class="btn edit-only" id="exp-ro">导出只读版</button>
   <button class="btn pri edit-only" id="exp-ed">导出可编辑版</button>
   <input type="file" id="xlsx-file" accept=".xlsx,.xls" hidden>
@@ -460,6 +464,19 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
     <div class="iact">
       <button class="btn" id="i-cancel">取消</button>
       <button class="btn pri" id="i-ok">确认导入</button>
+    </div>
+  </div>
+</div>
+
+<!-- 阶段汇总文字弹层 -->
+<div class="imask" id="summask" hidden>
+  <div class="icard">
+    <h3 class="sumtitle">阶段汇总（文字版）</h3>
+    <p class="isub">按借款人去重统计当前各阶段人数，可直接复制发送。</p>
+    <textarea class="sumtxt" id="sumtxt" readonly></textarea>
+    <div class="iact" style="margin-top:14px">
+      <button class="btn" id="sum-close">关闭</button>
+      <button class="btn pri" id="sum-copy">复制文字</button>
     </div>
   </div>
 </div>
@@ -653,6 +670,35 @@ function countOwnersByStage(list){
     m[k] = (m[k]||0)+1;
   });
   return {map:m, total:Object.keys(seen).length};
+}
+
+// 生成当前筛选结果下的阶段文字汇总（按借款人去重口径，与阶段面板一致）
+function buildStageSummary(){
+  const list = getFiltered();
+  const stat = countOwnersByStage(list);
+  const map = stat.map;
+  const lines = [];
+  lines.push(TITLE + " · 阶段汇总");
+  lines.push("统计口径：按借款人去重，每人只计一个阶段");
+  const f = [];
+  if(S.bank.length || S.bankNone) f.push("支行：" + (S.bankNone ? "不选" : S.bank.join("、")));
+  if(S.stage.length || S.stageNone) f.push("阶段：" + (S.stageNone ? "不选" : S.stage.join("、")));
+  if(S.q.trim()) f.push("搜索：" + S.q.trim());
+  lines.push("范围：" + (f.length ? f.join("；") : "全部")); 
+  lines.push("共 " + stat.total + " 位借款人 / " + list.length + " 宗");
+  if(stat.total > 0){
+    lines.push("———");
+    const order = uniq("stage").map(v=> v==="" ? "未指定" : v);
+    const keys = order.concat(Object.keys(map).filter(k=>order.indexOf(k)<0));
+    let shown = 0;
+    keys.forEach(k=>{ const n = map[k]||0; if(n>0){ lines.push(k + "：" + n + " 人"); shown += n; } });
+    if(keys.indexOf("未指定")<0 && map["未指定"]){ lines.push("未指定：" + map["未指定"] + " 人"); shown += map["未指定"]; }
+    lines.push("———");
+    lines.push("合计：" + shown + " 人");
+  } else {
+    lines.push("当前筛选下暂无案件");
+  }
+  return lines.join("\n");
 }
 
 // 更新多选按钮上的文字（选中项摘要）
@@ -1526,6 +1572,27 @@ const btnAdd = document.getElementById("add-row");
 if(btnAdd) btnAdd.onclick = addRow;
 document.getElementById("d-cancel").onclick = ()=>{ pendingDel = null; document.getElementById("delmask").hidden = true; };
 document.getElementById("d-ok").onclick = doDeleteRow;
+// 阶段汇总：生成文字并弹层展示，支持一键复制
+const sumMask = document.getElementById("summask"), sumTxt = document.getElementById("sumtxt");
+if(document.getElementById("sum-stage")){
+  document.getElementById("sum-stage").onclick = ()=>{
+    sumTxt.value = buildStageSummary();
+    sumMask.hidden = false;
+  };
+}
+if(document.getElementById("sum-close")) document.getElementById("sum-close").onclick = ()=>{ sumMask.hidden = true; };
+if(sumMask) sumMask.onclick = e=>{ if(e.target.id === "summask") sumMask.hidden = true; };
+if(document.getElementById("sum-copy")){
+  document.getElementById("sum-copy").onclick = async ()=>{
+    const text = sumTxt.value;
+    let ok = false;
+    try{ if(navigator.clipboard && navigator.clipboard.writeText){ await navigator.clipboard.writeText(text); ok = true; } }catch(e){}
+    if(!ok){
+      try{ sumTxt.focus(); sumTxt.select(); ok = document.execCommand("copy"); }catch(e){}
+    }
+    toast(ok ? "已复制阶段汇总文字" : "复制失败，请手动全选复制");
+  };
+}
 document.getElementById("delmask").onclick = e=>{ if(e.target.id === "delmask"){ pendingDel = null; e.currentTarget.hidden = true; } };
 // 点表格外区域时，若在编辑则取消
 document.addEventListener("mousedown", e=>{
