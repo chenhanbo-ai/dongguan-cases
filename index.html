@@ -642,6 +642,19 @@ function countBy(key, list){
   return m;
 }
 
+// 按借款人去重统计阶段：每个借款人只算一个人、只归一个阶段（取其首次出现的阶段）
+function countOwnersByStage(list){
+  const seen = {}, m = {};
+  (list||ROWS).forEach(r=>{
+    const o = (r.owner==null||r.owner==="")?"未指定":r.owner;
+    if(seen[o]) return;
+    seen[o] = true;
+    const k = (r.stage==null||r.stage==="")?"未指定":r.stage;
+    m[k] = (m[k]||0)+1;
+  });
+  return {map:m, total:Object.keys(seen).length};
+}
+
 // 更新多选按钮上的文字（选中项摘要）
 function updateMultiBtn(key){
   const btn = document.getElementById("f-"+key);
@@ -660,12 +673,14 @@ function renderMulti(key){
   const panel = document.getElementById("f-"+key+"-panel");
   if(!btn || !panel) return;
   const wasHidden = panel.hidden;
-  const cnt = countBy(key);
+  const stageStat = key==="stage" ? countOwnersByStage() : null;
+  const cnt = stageStat ? stageStat.map : countBy(key);
+  const totalTxt = stageStat ? ("共"+stageStat.total+"位借款人") : ("共"+ROWS.length+"宗");
   const values = uniq(key).filter(v=> v!=="");
   const sel = S[key];
   const allOn = !S[key+"None"] && (sel.length===0 || sel.length===values.length);
   panel.innerHTML =
-    `<div class="msrow msall${allOn?" on":""}"><span class="msdot"></span><span>全部${key==="bank"?"支行":"阶段"}（共${ROWS.length}宗）</span></div>` +
+    `<div class="msrow msall${allOn?" on":""}"><span class="msdot"></span><span>全部${key==="bank"?"支行":"阶段"}（${totalTxt}）</span></div>` +
     (values.length ? `<div class="mslist">` + values.map(v=>{
       const on = allOn || sel.indexOf(v)>=0;
       return `<label class="msrow${on?" checked":""}" data-v="${esc(v)}"><input type="checkbox" value="${esc(v)}"${on?" checked":""}><span>${esc(v)}</span><b>${cnt[v]||0}</b></label>`;
